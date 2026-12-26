@@ -1,52 +1,90 @@
 #import "SpectaclePreferencesSectionView.h"
 
-static const CGFloat kSectionPadding = 16.0f;
-static const CGFloat kSectionMinimumCornerRadius = 16.0f;
+static NSImageView *sectionSymbol(NSString *name)
+{
+  NSImageView *icon = [NSImageView imageViewWithImage:[NSImage imageWithSystemSymbolName:name accessibilityDescription:nil]];
+  icon.symbolConfiguration = [NSImageSymbolConfiguration configurationWithPointSize:14 weight:NSFontWeightMedium];
+  icon.contentTintColor = NSColor.controlAccentColor;
+  icon.accessibilityElement = NO;
+  [icon.widthAnchor constraintEqualToConstant:20].active = YES;
+  [icon.heightAnchor constraintEqualToConstant:20].active = YES;
+  return icon;
+}
+
+static NSStackView *shortcutRow(NSString *label, NSView *control, NSString *symbol)
+{
+  control.accessibilityLabel = label;
+  NSTextField *field = [NSTextField labelWithString:label];
+  [field setContentCompressionResistancePriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationHorizontal];
+  NSStackView *row = [NSStackView stackViewWithViews:@[field, [NSView new], control]];
+  row.alignment = NSLayoutAttributeCenterY;
+  row.spacing = 6;
+  if (symbol) {
+    [row insertArrangedSubview:sectionSymbol(symbol) atIndex:0];
+  }
+  return row;
+}
 
 @implementation SpectaclePreferencesSectionView
 
 - (instancetype)initWithTitle:(NSString *)title
+                       symbol:(NSString *)symbol
                        labels:(NSArray<NSString *> *)labels
                      controls:(NSArray<NSView *> *)controls
 {
   if (self = [super initWithFrame:NSZeroRect]) {
-    NSTextField *titleField = [NSTextField labelWithString:title];
-    titleField.font = [NSFont preferredFontForTextStyle:NSFontTextStyleHeadline options:@{}];
-    titleField.textColor = NSColor.secondaryLabelColor;
-    titleField.accessibilityRole = NSAccessibilityStaticTextRole;
-    NSMutableArray<NSArray<NSView *> *> *rows = [NSMutableArray new];
+    NSTextField *heading = [NSTextField labelWithString:title];
+    heading.font = [NSFont preferredFontForTextStyle:NSFontTextStyleHeadline options:@{}];
+    NSStackView *header = [NSStackView stackViewWithViews:@[sectionSymbol(symbol), heading]];
+    header.alignment = NSLayoutAttributeCenterY;
+    header.spacing = 6;
+    NSStackView *stack = [NSStackView stackViewWithViews:@[header]];
+    stack.orientation = NSUserInterfaceLayoutOrientationVertical;
+    stack.alignment = NSLayoutAttributeLeading;
+    stack.spacing = 8;
+    [stack setCustomSpacing:6 afterView:header];
+    stack.edgeInsets = NSEdgeInsetsMake(10, 16, 14, 16);
     [labels enumerateObjectsUsingBlock:^(NSString *label, NSUInteger index, BOOL *stop) {
-      NSTextField *labelField = [NSTextField labelWithString:label];
-      labelField.lineBreakMode = NSLineBreakByTruncatingTail;
-      controls[index].accessibilityLabel = label;
-      [rows addObject:@[labelField, controls[index]]];
+      NSStackView *row = shortcutRow(label, controls[index], nil);
+      [stack addArrangedSubview:row];
+      [row.trailingAnchor constraintEqualToAnchor:stack.trailingAnchor constant:-16].active = YES;
     }];
-    NSGridView *gridView = [NSGridView gridViewWithViews:rows];
-    gridView.rowSpacing = 8.0f;
-    gridView.columnSpacing = 12.0f;
-    gridView.rowAlignment = NSGridRowAlignmentNone;
-    gridView.yPlacement = NSGridCellPlacementCenter;
-    [gridView columnAtIndex:0].xPlacement = NSGridCellPlacementLeading;
-    [gridView columnAtIndex:1].xPlacement = NSGridCellPlacementTrailing;
-    NSStackView *stackView = [NSStackView stackViewWithViews:@[titleField, gridView]];
-    stackView.orientation = NSUserInterfaceLayoutOrientationVertical;
-    stackView.alignment = NSLayoutAttributeLeading;
-    stackView.spacing = 10.0f;
-    stackView.edgeInsets = NSEdgeInsetsMake(kSectionPadding - 2.0f, kSectionPadding, kSectionPadding, kSectionPadding);
-    [gridView.trailingAnchor constraintEqualToAnchor:stackView.trailingAnchor constant:-kSectionPadding].active = YES;
-    self.contentView = stackView;
-    self.effectIsInteractive = YES;
-    self.accessibilityElement = YES;
-    self.accessibilityRole = NSAccessibilityGroupRole;
-    self.accessibilityLabel = title;
+    [self configureGroup:title content:stack];
   }
   return self;
+}
+
+- (instancetype)initWithHistoryTitle:(NSString *)title
+                              labels:(NSArray<NSString *> *)labels
+                            controls:(NSArray<NSView *> *)controls
+{
+  if (self = [super initWithFrame:NSZeroRect]) {
+    NSStackView *history = [NSStackView stackViewWithViews:@[
+      shortcutRow(labels[0], controls[0], @"arrow.uturn.left"),
+      shortcutRow(labels[1], controls[1], @"arrow.uturn.right"),
+    ]];
+    history.distribution = NSStackViewDistributionFillEqually;
+    // Across the shared card, keep both recorder edges aligned with the columns above.
+    history.spacing = 16 + 12 + 16;
+    [history.heightAnchor constraintEqualToConstant:48].active = YES;
+    history.edgeInsets = NSEdgeInsetsMake(12, 16, 12, 16);
+    [self configureGroup:title content:history];
+  }
+  return self;
+}
+
+- (void)configureGroup:(NSString *)title content:(NSView *)content
+{
+  self.contentView = content;
+  self.accessibilityElement = YES;
+  self.accessibilityRole = NSAccessibilityGroupRole;
+  self.accessibilityLabel = title;
 }
 
 - (NSViewCornerConfiguration *)cornerConfiguration
 {
   return [NSViewCornerConfiguration configurationWithUniformRadius:
-          [NSViewCornerRadius containerConcentricRadiusWithMinimum:kSectionMinimumCornerRadius]];
+          [NSViewCornerRadius containerConcentricRadiusWithMinimum:18]];
 }
 
 @end

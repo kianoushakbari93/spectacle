@@ -1,39 +1,29 @@
-#import <Expecta/Expecta.h>
-#import <Specta/Specta.h>
+#import "SpectacleWindowCalculationTestCase.h"
 
-#import "SpectacleWindowPositionCalculationResult.h"
-#import "SpectacleWindowPositionCalculator.h"
+@interface SpectacleRightHalfWindowCalculationSpec : SpectacleWindowCalculationTestCase
+@end
 
-SpecBegin(SpectacleRightHalfWindowCalculation)
-describe(@"SpectacleRightHalfWindowCalculation", ^{
-  CGRect visibleFrameSourceScreen = CGRectMake(0.0f, 4.0f, 1440.0f, 873.0f);
-  CGRect visibleFrameDestinationScreen = CGRectMake(0.0f, 4.0f, 1440.0f, 873.0f);
-  SpectacleWindowPositionCalculator *windowPositionCalculator = [[SpectacleWindowPositionCalculator alloc] initWithErrorHandler:^(NSString *message) {
-    EXP_failure(message);
-  }];
+@implementation SpectacleRightHalfWindowCalculationSpec
 
-  it(@"should calculate a window's CGRect in the right half of the screen", ^{
-    SpectacleWindowPositionCalculationResult *result = [windowPositionCalculator calculateWindowRect:CGRectMake(165.0f, 245.0f, 564.0f, 384.0f)
-                                                                          visibleFrameOfSourceScreen:visibleFrameSourceScreen
-                                                                     visibleFrameOfDestinationScreen:visibleFrameDestinationScreen
-                                                                                              action:kSpectacleWindowActionRightHalf];
-    expect(result.windowRect).to.equal(CGRectMake(720.0f, 4.0f, 720.0f, 873.0f));
-  });
+- (void)testRightHalf
+{
+  [self assertAction:kSpectacleWindowActionRightHalf
+            fromRect:CGRectMake(165.0f, 245.0f, 564.0f, 384.0f)
+              toRect:CGRectMake(720.0f, 4.0f, 720.0f, 873.0f)];
+}
 
-  it(@"should calculate a window's CGRect in the right 2/3 of the screen", ^{
-    SpectacleWindowPositionCalculationResult *result = [windowPositionCalculator calculateWindowRect:CGRectMake(720.0f, 4.0f, 720.0f, 873.0f)
-                                                                          visibleFrameOfSourceScreen:visibleFrameSourceScreen
-                                                                     visibleFrameOfDestinationScreen:visibleFrameDestinationScreen
-                                                                                              action:kSpectacleWindowActionRightHalf];
-    expect(result.windowRect).to.equal(CGRectMake(480.0f, 4.0f, 960.0f, 873.0f));
-  });
+- (void)testRightTwoThirds
+{
+  [self assertAction:kSpectacleWindowActionRightHalf
+            fromRect:CGRectMake(720.0f, 4.0f, 720.0f, 873.0f)
+              toRect:CGRectMake(480.0f, 4.0f, 960.0f, 873.0f)];
+}
 
-  it(@"should calculate a window's CGRect in the right 1/3 of the screen", ^{
-    SpectacleWindowPositionCalculationResult *result = [windowPositionCalculator calculateWindowRect:CGRectMake(480.0f, 4.0f, 960.0f, 873.0f)
-                                                                          visibleFrameOfSourceScreen:visibleFrameSourceScreen
-                                                                     visibleFrameOfDestinationScreen:visibleFrameDestinationScreen
-                                                                                              action:kSpectacleWindowActionRightHalf];
-    expect(result.windowRect).to.equal(CGRectMake(960.0f, 4.0f, 480.0f, 873.0f));
-  });
-});
-SpecEnd
+- (void)testRightOneThird
+{
+  [self assertAction:kSpectacleWindowActionRightHalf
+            fromRect:CGRectMake(480.0f, 4.0f, 960.0f, 873.0f)
+              toRect:CGRectMake(960.0f, 4.0f, 480.0f, 873.0f)];
+}
+
+@end

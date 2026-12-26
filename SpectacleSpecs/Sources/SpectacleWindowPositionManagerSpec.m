@@ -1,202 +1,110 @@
-#import <Expecta/Expecta.h>
-#import <OCHamcrest/OCHamcrest.h>
-#import <OCMockito/OCMockito.h>
-#import <Specta/Specta.h>
+#import <XCTest/XCTest.h>
 
 #import "SpectacleAccessibilityElement.h"
-#import "SpectacleScreenDetectionResult.h"
 #import "SpectacleScreenDetector.h"
-#import "SpectacleWindowPositionCalculationResult.h"
+#import "SpectacleStandardWindowMover.h"
 #import "SpectacleWindowPositionCalculator.h"
 #import "SpectacleWindowPositionManager.h"
 
-SpecBegin(SpectacleWindowPositionManager)
-describe(@"SpectacleWindowPositionManager", ^{
-  CGRect frameOfScreen = CGRectMake(0.0f, 0.0f, 1440.0f, 900.0f);
-  CGRect visibleFrameOfScreen = CGRectMake(0.0f, 4.0f, 1440.0f, 873.0f);
-  CGRect frontmostWindowRect = CGRectMake(165.0f, 245.0f, 564.0f, 384.0f);
+@interface TestWindow : SpectacleAccessibilityElement
+@property (nonatomic) BOOL sheet;
+@property (nonatomic) BOOL dialog;
+@property (nonatomic) CGRect frame;
+@property (nonatomic) NSInteger writes;
+@end
 
-  __block NSScreen *mockMainScreen;
-  __block SpectacleScreenDetector *mockScreenDetector;
-  __block SpectacleWindowPositionCalculator *mockWindowPositionCalculator;
-  __block NSWorkspace *mockSharedWorkspace;
-  __block NSRunningApplication *mockFrontmostApplication;
-  __block SpectacleWindowPositionManager *windowPositionManager;
-  __block SpectacleWindowPositionCalculationResult *mockWindowPositionCalculationResult;
+@implementation TestWindow
+- (BOOL)isSheet { return self.sheet; }
+- (BOOL)isSystemDialog { return self.dialog; }
+- (CGRect)rectOfElement { return self.frame; }
+- (void)setRectOfElement:(CGRect)rect
+{
+  self.frame = rect;
+  self.writes++;
+}
+@end
 
-  beforeEach(^{
-    mockMainScreen = mock([NSScreen class]);
-    mockScreenDetector = mock([SpectacleScreenDetector class]);
-    mockWindowPositionCalculator = mock([SpectacleWindowPositionCalculator class]);
-    mockSharedWorkspace = mock([NSWorkspace class]);
-    mockFrontmostApplication = mock([NSRunningApplication class]);
-    mockWindowPositionCalculationResult = mock([SpectacleWindowPositionCalculationResult class]);
+@interface SpectacleWindowPositionManagerSpec : XCTestCase
+@end
 
-    [given([mockMainScreen frame]) willReturnStruct:&frameOfScreen objCType:@encode(NSRect)];
-    [given([mockMainScreen visibleFrame]) willReturnStruct:&visibleFrameOfScreen objCType:@encode(NSRect)];
+@implementation SpectacleWindowPositionManagerSpec
+{
+  TestWindow *_window;
+  SpectacleWindowPositionManager *_manager;
+  NSScreen *_screen;
+  BOOL _failed;
+}
 
-    MKTOngoingStubbing *ongoingWindowPositionCalculatorStubbing =
-      given([mockWindowPositionCalculator calculateWindowRect:CGRectNull
-                                   visibleFrameOfSourceScreen:CGRectNull
-                              visibleFrameOfDestinationScreen:CGRectNull
-                                                       action:kSpectacleWindowActionNone]);
+- (void)setUp
+{
+  [super setUp];
+  _window = [TestWindow new];
+  _window.frame = CGRectMake(100, 100, 300, 300);
+  _screen = NSScreen.screens.firstObject;
+  XCTAssertNotNil(_screen);
+  __weak typeof(self) weakSelf = self;
+  SpectacleWindowPositionCalculator *calculator =
+    [[SpectacleWindowPositionCalculator alloc] initWithErrorHandler:^(NSString *message) {
+      XCTFail(@"%@", message);
+    }];
+  _manager = [[SpectacleWindowPositionManager alloc] initWithScreenDetector:[SpectacleScreenDetector new]
+                                                  windowPositionCalculator:calculator
+                                                           sharedWorkspace:nil
+                                                           failureFeedback:^{
+    typeof(self) strongSelf = weakSelf;
+    if (strongSelf) {
+      strongSelf->_failed = YES;
+    }
+  } windowMover:[SpectacleStandardWindowMover new]];
+}
 
-    ongoingWindowPositionCalculatorStubbing = [ongoingWindowPositionCalculatorStubbing withMatcher:anything()
-                                                                                       forArgument:0];
+- (void)assertRejected
+{
+  [_manager moveFrontmostWindowElement:_window action:kSpectacleWindowActionFullscreen
+                               screens:_screen ? @[_screen] : @[] mainScreen:_screen];
+  XCTAssertTrue(_failed);
+  XCTAssertEqual(_window.writes, 0);
+}
 
-    ongoingWindowPositionCalculatorStubbing = [ongoingWindowPositionCalculatorStubbing withMatcher:anything()
-                                                                                       forArgument:1];
+- (void)testRejectsSheet
+{
+  _window.sheet = YES;
+  [self assertRejected];
+}
 
-    ongoingWindowPositionCalculatorStubbing = [ongoingWindowPositionCalculatorStubbing withMatcher:anything()
-                                                                                       forArgument:2];
+- (void)testRejectsSystemDialog
+{
+  _window.dialog = YES;
+  [self assertRejected];
+}
 
-    ongoingWindowPositionCalculatorStubbing = [ongoingWindowPositionCalculatorStubbing withMatcher:anything()
-                                                                                       forArgument:3];
+- (void)testRejectsMissingWindowRect
+{
+  _window.frame = CGRectNull;
+  [self assertRejected];
+}
 
-    [ongoingWindowPositionCalculatorStubbing willReturn:mockWindowPositionCalculationResult];
+- (void)testRejectsMissingScreen
+{
+  _screen = nil;
+  [self assertRejected];
+}
 
-    MKTOngoingStubbing *ongoingScreenDetectorStubbing =
-      given([mockScreenDetector screenWithAction:kSpectacleWindowActionNone
-                          frontmostWindowElement:anything()
-                                         screens:anything()
-                                      mainScreen:anything()]);
+- (void)testSkipsUnchangedFrame
+{
+  _window.frame = [SpectacleAccessibilityElement normalizeCoordinatesOfRect:_screen.visibleFrame
+                                                            frameOfScreen:_screen.frame];
+  [self assertRejected];
+}
 
-    ongoingScreenDetectorStubbing = [ongoingScreenDetectorStubbing withMatcher:anything()
-                                                                   forArgument:0];
+- (void)testMovesAnOrdinaryWindow
+{
+  [_manager moveFrontmostWindowElement:_window action:kSpectacleWindowActionFullscreen
+                               screens:@[_screen] mainScreen:_screen];
+  XCTAssertFalse(_failed);
+  XCTAssertEqual(_window.writes, 1);
+  XCTAssertTrue(CGRectEqualToRect(_window.frame,
+    [SpectacleAccessibilityElement normalizeCoordinatesOfRect:_screen.visibleFrame frameOfScreen:_screen.frame]));
+}
 
-    ongoingScreenDetectorStubbing = [ongoingScreenDetectorStubbing withMatcher:anything()
-                                                                   forArgument:1];
-
-    [ongoingScreenDetectorStubbing willReturn:[SpectacleScreenDetectionResult resultWithSourceScreen:mockMainScreen
-                                                                                   destinationScreen:mockMainScreen]];
-
-    [given([mockFrontmostApplication bundleIdentifier]) willReturn:@"com.divisiblebyzero.SpectacleSpecs"];
-
-    [given([mockSharedWorkspace frontmostApplication]) willReturn:mockFrontmostApplication];
-
-    windowPositionManager = [[SpectacleWindowPositionManager alloc] initWithScreenDetector:mockScreenDetector
-                                                                  windowPositionCalculator:mockWindowPositionCalculator
-                                                                           sharedWorkspace:mockSharedWorkspace
-                                                                           failureFeedback:^() {}
-                                                                               windowMover:nil];
-  });
-
-  it(@"should do nothing if the frontmost window is a sheet", ^{
-    SpectacleAccessibilityElement *mockAccessibilityElemenet = mock([SpectacleAccessibilityElement class]);
-
-    [given([mockAccessibilityElemenet rectOfElement]) willReturnStruct:&frontmostWindowRect objCType:@encode(CGRect)];
-    [given([mockAccessibilityElemenet isSheet]) willReturnBool:YES];
-
-    [windowPositionManager moveFrontmostWindowElement:mockAccessibilityElemenet
-                                               action:kSpectacleWindowActionNone
-                                              screens:@[mockMainScreen]
-                                           mainScreen:mockMainScreen];
-
-    [verify(mockAccessibilityElemenet) rectOfElement];
-    [verify(mockAccessibilityElemenet) isSheet];
-    [verifyCount(mockAccessibilityElemenet, never()) isSystemDialog];
-
-    [verifyCount(mockWindowPositionCalculator, never()) calculateWindowRect:CGRectNull
-                                                 visibleFrameOfSourceScreen:CGRectNull
-                                            visibleFrameOfDestinationScreen:CGRectNull
-                                                                     action:kSpectacleWindowActionNone];
-  });
-
-  it(@"should do nothing if the frontmost window is a system dialog", ^{
-    SpectacleAccessibilityElement *mockAccessibilityElemenet = mock([SpectacleAccessibilityElement class]);
-
-    [given([mockAccessibilityElemenet rectOfElement]) willReturnStruct:&frontmostWindowRect objCType:@encode(CGRect)];
-    [given([mockAccessibilityElemenet isSheet]) willReturnBool:NO];
-    [given([mockAccessibilityElemenet isSystemDialog]) willReturnBool:YES];
-
-    [windowPositionManager moveFrontmostWindowElement:mockAccessibilityElemenet
-                                               action:kSpectacleWindowActionNone
-                                              screens:@[mockMainScreen]
-                                           mainScreen:mockMainScreen];
-
-    [verify(mockAccessibilityElemenet) rectOfElement];
-    [verify(mockAccessibilityElemenet) isSheet];
-    [verify(mockAccessibilityElemenet) isSystemDialog];
-
-    [verifyCount(mockWindowPositionCalculator, never()) calculateWindowRect:CGRectNull
-                                                 visibleFrameOfSourceScreen:CGRectNull
-                                            visibleFrameOfDestinationScreen:CGRectNull
-                                                                     action:kSpectacleWindowActionNone];
-  });
-
-  it(@"should do nothing if the frontmost window rect is unavailable", ^{
-    SpectacleAccessibilityElement *mockAccessibilityElemenet = mock([SpectacleAccessibilityElement class]);
-
-    [given([mockAccessibilityElemenet rectOfElement]) willReturnStruct:&CGRectNull objCType:@encode(CGRect)];
-    [given([mockAccessibilityElemenet isSheet]) willReturnBool:NO];
-    [given([mockAccessibilityElemenet isSystemDialog]) willReturnBool:YES];
-
-    [windowPositionManager moveFrontmostWindowElement:mockAccessibilityElemenet
-                                               action:kSpectacleWindowActionNone
-                                              screens:@[mockMainScreen]
-                                           mainScreen:mockMainScreen];
-
-    [verify(mockAccessibilityElemenet) rectOfElement];
-    [verify(mockAccessibilityElemenet) isSheet];
-    [verify(mockAccessibilityElemenet) isSystemDialog];
-
-    [verifyCount(mockWindowPositionCalculator, never()) calculateWindowRect:CGRectNull
-                                                 visibleFrameOfSourceScreen:CGRectNull
-                                            visibleFrameOfDestinationScreen:CGRectNull
-                                                                     action:kSpectacleWindowActionNone];
-  });
-
-  it(@"should do nothing if screen detection fails", ^{
-    SpectacleAccessibilityElement *mockAccessibilityElemenet = mock([SpectacleAccessibilityElement class]);
-
-    [given([mockAccessibilityElemenet rectOfElement]) willReturnStruct:&frontmostWindowRect
-                                                              objCType:@encode(CGRect)];
-    [given([mockAccessibilityElemenet isSheet]) willReturnBool:NO];
-    [given([mockAccessibilityElemenet isSystemDialog]) willReturnBool:YES];
-
-    [given([mockScreenDetector screenWithAction:kSpectacleWindowActionCenter
-                         frontmostWindowElement:anything()
-                                        screens:anything()
-                                     mainScreen:anything()]) willReturn:nil];
-
-    [windowPositionManager moveFrontmostWindowElement:mockAccessibilityElemenet
-                                               action:kSpectacleWindowActionNone
-                                              screens:@[mockMainScreen]
-                                           mainScreen:mockMainScreen];
-
-    [verify(mockAccessibilityElemenet) rectOfElement];
-    [verify(mockAccessibilityElemenet) isSheet];
-    [verify(mockAccessibilityElemenet) isSystemDialog];
-
-    [verifyCount(mockWindowPositionCalculator, never()) calculateWindowRect:CGRectNull
-                                                 visibleFrameOfSourceScreen:CGRectNull
-                                            visibleFrameOfDestinationScreen:CGRectNull
-                                                                     action:kSpectacleWindowActionNone];
-  });
-
-  it(@"should do nothing if the window position calculation returns the same results", ^{
-    SpectacleAccessibilityElement *mockAccessibilityElemenet = mock([SpectacleAccessibilityElement class]);
-
-    [given([mockAccessibilityElemenet rectOfElement]) willReturnStruct:&frontmostWindowRect objCType:@encode(CGRect)];
-    [given([mockAccessibilityElemenet isSheet]) willReturnBool:NO];
-    [given([mockAccessibilityElemenet isSystemDialog]) willReturnBool:NO];
-
-    [given([mockWindowPositionCalculationResult action]) willReturn:kSpectacleWindowActionCenter];
-
-    CGRect flippedFrontmostWindowRect = frontmostWindowRect;
-
-    [given([mockWindowPositionCalculationResult windowRect]) willReturnStruct:&flippedFrontmostWindowRect
-                                                                     objCType:@encode(CGRect)];
-
-    [windowPositionManager moveFrontmostWindowElement:mockAccessibilityElemenet
-                                               action:kSpectacleWindowActionCenter
-                                              screens:@[mockMainScreen]
-                                           mainScreen:mockMainScreen];
-
-    [(SpectacleWindowPositionCalculationResult *)verify(mockWindowPositionCalculationResult) action];
-    [verify(mockWindowPositionCalculationResult) windowRect];
-
-    [[verifyCount(mockAccessibilityElemenet, never()) withMatcher:anything()] setRectOfElement:CGRectNull];
-  });
-});
-SpecEnd
+@end

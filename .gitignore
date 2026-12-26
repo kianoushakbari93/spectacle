@@ -17,9 +17,6 @@ DerivedData
 *.ipa
 *.xcuserstate
 
-Carthage/Build
-Carthage/Checkouts
-
 # macOS
 .DS_Store
 

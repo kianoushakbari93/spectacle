@@ -4,25 +4,15 @@
 
 @implementation SpectacleLoginItemHelper
 
-+ (BOOL)isLoginItemEnabledForBundle:(NSBundle *)bundle
++ (BOOL)isEnabled
 {
   return SMAppService.mainAppService.status == SMAppServiceStatusEnabled;
 }
 
-+ (void)enableLoginItemForBundle:(NSBundle *)bundle
++ (BOOL)setEnabled:(BOOL)enabled error:(NSError **)error
 {
-  NSError *error = nil;
-  if (![SMAppService.mainAppService registerAndReturnError:&error]) {
-    NSLog(@"Unable to enable the login item: %@", error.localizedDescription);
-  }
-}
-
-+ (void)disableLoginItemForBundle:(NSBundle *)bundle
-{
-  NSError *error = nil;
-  if (![SMAppService.mainAppService unregisterAndReturnError:&error]) {
-    NSLog(@"Unable to disable the login item: %@", error.localizedDescription);
-  }
+  SMAppService *service = SMAppService.mainAppService;
+  return enabled ? [service registerAndReturnError:error] : [service unregisterAndReturnError:error];
 }
 
 @end

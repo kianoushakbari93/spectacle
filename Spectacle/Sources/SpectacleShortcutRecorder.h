@@ -12,4 +12,6 @@
 @property (nonatomic, strong) SpectacleShortcutValidation *shortcutValidation;
 @property (nonatomic, weak) id<SpectacleShortcutRecorderDelegate> delegate;
 
++ (CGFloat)preferredWidth;
+
 @end

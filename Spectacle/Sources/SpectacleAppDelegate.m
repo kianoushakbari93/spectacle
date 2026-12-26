@@ -29,6 +29,10 @@
 
 - (void)applicationDidFinishLaunching:(NSNotification *)notification
 {
+  // A hosted test must not register hotkeys, touch user bindings or request AX trust.
+  if (NSProcessInfo.processInfo.environment[@"SPECTACLE_TESTING"] || NSClassFromString(@"XCTestCase")) {
+    return;
+  }
   NSNotificationCenter *notificationCenter = [NSNotificationCenter defaultCenter];
   NSNotificationCenter *workspaceNotificationCenter = [NSWorkspace sharedWorkspace].notificationCenter;
   [notificationCenter addObserver:self
@@ -101,8 +105,7 @@
                                                                  windowPositionCalculator:windowPositionCalculator
                                                                           sharedWorkspace:[NSWorkspace sharedWorkspace]];
   _preferencesController = [[SpectaclePreferencesController alloc] initWithShortcutManager:_shortcutManager
-                                                                     windowPositionManager:_windowPositionManager
-                                                                           shortcutStorage:_shortcutStorage];
+                                                                     windowPositionManager:_windowPositionManager];
   _shortcutsAreDisabledForAnHour = NO;
   [self manageShortcuts];
   [self disableShortcutsIfFrontmostApplicationIsBlacklistedOrDisabled];

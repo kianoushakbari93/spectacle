@@ -25,11 +25,9 @@
 - (BOOL)isShortcutValid:(SpectacleShortcut *)shortcut error:(NSError **)error
 {
   CFArrayRef shortcuts = NULL;
-  if (CopySymbolicHotKeys(&shortcuts) || (shortcuts == NULL)) {
-    return YES;
-  }
   BOOL conflictsWithSystemWideShortcut = NO;
-  for (CFIndex i = 0; i < CFArrayGetCount(shortcuts); i++) {
+  CFIndex count = CopySymbolicHotKeys(&shortcuts) == noErr && shortcuts ? CFArrayGetCount(shortcuts) : 0;
+  for (CFIndex i = 0; i < count; i++) {
     CFDictionaryRef shortcutDictionary = (CFDictionaryRef)CFArrayGetValueAtIndex(shortcuts, i);
     if (!shortcutDictionary || (CFGetTypeID(shortcutDictionary) != CFDictionaryGetTypeID())) {
       continue;
@@ -39,12 +37,14 @@
     }
     NSInteger keyCode = keyCodeFromDictionary(shortcutDictionary);
     NSUInteger modifiers = modifiersFromDictionary(shortcutDictionary);
-    if (([shortcut shortcutKeyCode] == keyCode) && [shortcut containsModifiers:modifiers]) {
+    if (([shortcut shortcutKeyCode] == keyCode) && [shortcut matchesModifiers:modifiers]) {
       conflictsWithSystemWideShortcut = YES;
       break;
     }
   }
-  CFRelease(shortcuts);
+  if (shortcuts) {
+    CFRelease(shortcuts);
+  }
   if (conflictsWithSystemWideShortcut) {
     if (error) {
       NSString *description = NSLocalizedString(@"AlertMessageTextShortcutValidationError", @"The message text of the alert displayed when a shortcut is invalid");

@@ -8,130 +8,44 @@
 #import "SpectacleShortcut.h"
 #import "SpectacleShortcutManager.h"
 #import "SpectacleShortcutRecorder.h"
-#import "SpectacleShortcutStorage.h"
 #import "SpectacleShortcutValidation.h"
 #import "SpectacleUtilities.h"
 #import "SpectacleWindowPositionManager.h"
 
 static const CGFloat kWindowMargin = 20.0f;
-static const CGFloat kFooterPadding = 8.0f;
-static const CGFloat kSectionSpacing = 16.0f;
-static const CGFloat kShortcutRecorderWidth = 156.0f;
-static const CGFloat kShortcutRecorderHeight = 24.0f;
+static const CGFloat kSectionSpacing = 12;
 
-typedef NS_ENUM(NSInteger, SpectacleRunMode) {
-  SpectacleRunModeStatusMenu = 0,
-  SpectacleRunModeBackground = 1,
-};
-
-@interface SpectaclePreferencesSection : NSObject
-
-@property (nonatomic, copy, readonly) NSString *title;
-@property (nonatomic, copy, readonly) NSArray<NSString *> *shortcutNames;
-@property (nonatomic, copy, readonly) NSArray<NSString *> *labels;
-
-@end
-
-@implementation SpectaclePreferencesSection
-
-+ (instancetype)sectionWithTitle:(NSString *)title shortcuts:(NSArray<NSArray<NSString *> *> *)shortcuts
+static NSStackView *pairedSections(NSView *left, NSView *right)
 {
-  SpectaclePreferencesSection *section = [SpectaclePreferencesSection new];
-  NSMutableArray<NSString *> *shortcutNames = [NSMutableArray new];
-  NSMutableArray<NSString *> *labels = [NSMutableArray new];
-  for (NSArray<NSString *> *shortcut in shortcuts) {
-    [shortcutNames addObject:shortcut.firstObject];
-    [labels addObject:shortcut.lastObject];
-  }
-  section->_title = [title copy];
-  section->_shortcutNames = shortcutNames;
-  section->_labels = labels;
-  return section;
-}
-
-@end
-
-// A floating capsule of glass that holds the window's general options.
-@interface SpectaclePreferencesFooterView : NSGlassEffectView
-
-@end
-
-@implementation SpectaclePreferencesFooterView
-
-- (NSViewCornerConfiguration *)cornerConfiguration
-{
-  return NSViewCornerConfiguration.capsuleCornerConfiguration;
-}
-
-@end
-
-// The preferences window lays its sections out in two columns.
-static NSArray<NSArray<SpectaclePreferencesSection *> *> *SpectaclePreferencesSectionColumns(void)
-{
-  return @[
-    @[
-      [SpectaclePreferencesSection sectionWithTitle:NSLocalizedString(@"PreferencesSectionTitleBasics", @"The preferences window title of the Basics section of shortcuts")
-                                          shortcuts:@[
-                                            @[@"MoveToCenter", NSLocalizedString(@"PreferencesShortcutLabelMoveToCenter", @"The preferences window label for the Center shortcut recorder")],
-                                            @[@"MoveToFullscreen", NSLocalizedString(@"PreferencesShortcutLabelMoveToFullscreen", @"The preferences window label for the Fullscreen shortcut recorder")],
-                                          ]],
-      [SpectaclePreferencesSection sectionWithTitle:NSLocalizedString(@"PreferencesSectionTitleHalves", @"The preferences window title of the Halves section of shortcuts")
-                                          shortcuts:@[
-                                            @[@"MoveToLeftHalf", NSLocalizedString(@"PreferencesShortcutLabelMoveToLeftHalf", @"The preferences window label for the Left Half shortcut recorder")],
-                                            @[@"MoveToRightHalf", NSLocalizedString(@"PreferencesShortcutLabelMoveToRightHalf", @"The preferences window label for the Right Half shortcut recorder")],
-                                            @[@"MoveToTopHalf", NSLocalizedString(@"PreferencesShortcutLabelMoveToTopHalf", @"The preferences window label for the Top Half shortcut recorder")],
-                                            @[@"MoveToBottomHalf", NSLocalizedString(@"PreferencesShortcutLabelMoveToBottomHalf", @"The preferences window label for the Bottom Half shortcut recorder")],
-                                          ]],
-      [SpectaclePreferencesSection sectionWithTitle:NSLocalizedString(@"PreferencesSectionTitleCorners", @"The preferences window title of the Corners section of shortcuts")
-                                          shortcuts:@[
-                                            @[@"MoveToUpperLeft", NSLocalizedString(@"PreferencesShortcutLabelMoveToUpperLeft", @"The preferences window label for the Upper Left shortcut recorder")],
-                                            @[@"MoveToLowerLeft", NSLocalizedString(@"PreferencesShortcutLabelMoveToLowerLeft", @"The preferences window label for the Lower Left shortcut recorder")],
-                                            @[@"MoveToUpperRight", NSLocalizedString(@"PreferencesShortcutLabelMoveToUpperRight", @"The preferences window label for the Upper Right shortcut recorder")],
-                                            @[@"MoveToLowerRight", NSLocalizedString(@"PreferencesShortcutLabelMoveToLowerRight", @"The preferences window label for the Lower Right shortcut recorder")],
-                                          ]],
-    ],
-    @[
-      [SpectaclePreferencesSection sectionWithTitle:NSLocalizedString(@"PreferencesSectionTitleDisplaysAndThirds", @"The preferences window title of the Displays & Thirds section of shortcuts")
-                                          shortcuts:@[
-                                            @[@"MoveToNextDisplay", NSLocalizedString(@"PreferencesShortcutLabelMoveToNextDisplay", @"The preferences window label for the Next Display shortcut recorder")],
-                                            @[@"MoveToPreviousDisplay", NSLocalizedString(@"PreferencesShortcutLabelMoveToPreviousDisplay", @"The preferences window label for the Previous Display shortcut recorder")],
-                                            @[@"MoveToNextThird", NSLocalizedString(@"PreferencesShortcutLabelMoveToNextThird", @"The preferences window label for the Next Third shortcut recorder")],
-                                            @[@"MoveToPreviousThird", NSLocalizedString(@"PreferencesShortcutLabelMoveToPreviousThird", @"The preferences window label for the Previous Third shortcut recorder")],
-                                          ]],
-      [SpectaclePreferencesSection sectionWithTitle:NSLocalizedString(@"PreferencesSectionTitleResize", @"The preferences window title of the Resize section of shortcuts")
-                                          shortcuts:@[
-                                            @[@"MakeLarger", NSLocalizedString(@"PreferencesShortcutLabelMakeLarger", @"The preferences window label for the Make Larger shortcut recorder")],
-                                            @[@"MakeSmaller", NSLocalizedString(@"PreferencesShortcutLabelMakeSmaller", @"The preferences window label for the Make Smaller shortcut recorder")],
-                                          ]],
-      [SpectaclePreferencesSection sectionWithTitle:NSLocalizedString(@"PreferencesSectionTitleHistory", @"The preferences window title of the History section of shortcuts")
-                                          shortcuts:@[
-                                            @[@"UndoLastMove", NSLocalizedString(@"PreferencesShortcutLabelUndoLastMove", @"The preferences window label for the Undo shortcut recorder")],
-                                            @[@"RedoLastMove", NSLocalizedString(@"PreferencesShortcutLabelRedoLastMove", @"The preferences window label for the Redo shortcut recorder")],
-                                          ]],
-    ],
-  ];
+  NSStackView *pair = [NSStackView stackViewWithViews:@[left, right]];
+  pair.distribution = NSStackViewDistributionFillEqually;
+  pair.spacing = kSectionSpacing;
+  [left.heightAnchor constraintEqualToAnchor:right.heightAnchor].active = YES;
+  return pair;
 }
 
 @implementation SpectaclePreferencesController
 {
   SpectacleShortcutManager *_shortcutManager;
   SpectacleWindowPositionManager *_windowPositionManager;
-  id<SpectacleShortcutStorage> _shortcutStorage;
-  NSDictionary<NSString *, SpectacleShortcutRecorder *> *_shortcutRecorders;
+  NSMutableDictionary<NSString *, SpectacleShortcutRecorder *> *_shortcutRecorders;
+  CGFloat _recorderWidth;
   NSButton *_loginItemCheckbox;
-  NSPopUpButton *_runModePopUpButton;
+  NSButton *_menuBarCheckbox;
 }
 
 - (instancetype)initWithShortcutManager:(SpectacleShortcutManager *)shortcutManager
                   windowPositionManager:(SpectacleWindowPositionManager *)windowPositionManager
-                        shortcutStorage:(id<SpectacleShortcutStorage>)shortcutStorage
 {
   if (self = [super initWithWindow:nil]) {
     _shortcutManager = shortcutManager;
     _windowPositionManager = windowPositionManager;
-    _shortcutStorage = shortcutStorage;
+    _shortcutRecorders = [NSMutableDictionary new];
+    _recorderWidth = SpectacleShortcutRecorder.preferredWidth;
     self.window = [self _makeWindow];
     NSNotificationCenter *notificationCenter = [NSNotificationCenter defaultCenter];
+    [notificationCenter addObserver:self selector:@selector(_refreshLoginItem:)
+                               name:NSWindowDidBecomeKeyNotification object:self.window];
     [notificationCenter addObserver:self
                            selector:@selector(loadRegisteredShortcuts)
                                name:@"SpectacleShortcutChangedNotification"
@@ -149,18 +63,14 @@ static NSArray<NSArray<SpectaclePreferencesSection *> *> *SpectaclePreferencesSe
   // Shortcuts are registered after this controller is created, and login item
   // state can change in System Settings while the window is closed.
   [self loadRegisteredShortcuts];
-  BOOL isLoginItemEnabled = [SpectacleLoginItemHelper isLoginItemEnabledForBundle:NSBundle.mainBundle];
-  _loginItemCheckbox.state = isLoginItemEnabled ? NSControlStateValueOn : NSControlStateValueOff;
+  [self _refreshLoginItem:nil];
   [super showWindow:sender];
 }
 
 - (void)shortcutRecorder:(SpectacleShortcutRecorder *)shortcutRecorder
    didReceiveNewShortcut:(SpectacleShortcut *)shortcut
 {
-  [_shortcutManager updateShortcut:[shortcut copyWithShortcutAction:^(SpectacleShortcut *shortcut) {
-    [self->_windowPositionManager moveFrontmostWindowElement:[SpectacleAccessibilityElement frontmostWindowElement]
-                                                      action:shortcut.windowAction];
-  }]];
+  [_shortcutManager updateShortcut:[shortcut copyWithShortcutAction:[self _shortcutAction]]];
   [[NSNotificationCenter defaultCenter] postNotificationName:@"SpectacleShortcutChangedNotification" object:self];
 }
 
@@ -173,17 +83,15 @@ didClearExistingShortcut:(SpectacleShortcut *)shortcut
 
 - (void)loadRegisteredShortcuts
 {
-  for (NSString *shortcutName in _shortcutRecorders.allKeys) {
+  SpectacleShortcutValidation *validation = [[SpectacleShortcutValidation alloc]
+    initWithShortcutManager:_shortcutManager validators:@[[SpectacleRegisteredShortcutValidator new]]];
+  for (NSString *shortcutName in _shortcutRecorders) {
     SpectacleShortcutRecorder *shortcutRecorder = _shortcutRecorders[shortcutName];
     SpectacleShortcut *shortcut = [_shortcutManager shortcutForShortcutName:shortcutName];
     shortcutRecorder.shortcutName = shortcutName;
     shortcutRecorder.shortcut = shortcut;
     shortcutRecorder.delegate = self;
-    shortcutRecorder.shortcutValidation =
-    [[SpectacleShortcutValidation alloc] initWithShortcutManager:_shortcutManager
-                                                      validators:@[
-                                                                   [SpectacleRegisteredShortcutValidator new],
-                                                                   ]];
+    shortcutRecorder.shortcutValidation = validation;
   }
 }
 
@@ -194,97 +102,123 @@ didClearExistingShortcut:(SpectacleShortcut *)shortcut
 
 #pragma mark - Actions
 
+- (SpectacleShortcutAction)_shortcutAction
+{
+  SpectacleWindowPositionManager *manager = _windowPositionManager;
+  return ^(SpectacleShortcut *shortcut) {
+    [manager moveFrontmostWindowElement:SpectacleAccessibilityElement.frontmostWindowElement
+                                  action:shortcut.windowAction];
+  };
+}
+
 - (void)_restoreDefaults:(id)sender
 {
   [SpectacleUtilities displayRestoreDefaultsAlertWithConfirmationCallback:^() {
-    NSArray<SpectacleShortcut *> *shortcuts = SpectacleDefaultShortcutsWithAction(^(SpectacleShortcut *shortcut) {
-      [self->_windowPositionManager moveFrontmostWindowElement:[SpectacleAccessibilityElement frontmostWindowElement]
-                                                        action:shortcut.windowAction];
-    });
+    NSArray<SpectacleShortcut *> *shortcuts = SpectacleDefaultShortcutsWithAction([self _shortcutAction]);
     [self->_shortcutManager updateShortcuts:shortcuts];
     [[NSNotificationCenter defaultCenter] postNotificationName:@"SpectacleRestoreDefaultShortcutsNotification"
                                                         object:self];
   }];
 }
 
-- (void)_toggleLoginItem:(id)sender
+- (void)_refreshLoginItem:(NSNotification *)notification
 {
-  NSBundle *applicationBundle = NSBundle.mainBundle;
-  if (_loginItemCheckbox.state == NSControlStateValueOn) {
-    [SpectacleLoginItemHelper enableLoginItemForBundle:applicationBundle];
-  } else {
-    [SpectacleLoginItemHelper disableLoginItemForBundle:applicationBundle];
+  _loginItemCheckbox.state = SpectacleLoginItemHelper.isEnabled ? NSControlStateValueOn : NSControlStateValueOff;
+}
+
+- (void)_toggleLoginItem:(NSButton *)sender
+{
+  BOOL requested = sender.state == NSControlStateValueOn;
+  NSError *error = nil;
+  BOOL success = [SpectacleLoginItemHelper setEnabled:requested error:&error];
+  [self _refreshLoginItem:nil];
+  if (!success || sender.state != (requested ? NSControlStateValueOn : NSControlStateValueOff)) {
+    NSAlert *alert = [NSAlert new];
+    alert.messageText = NSLocalizedString(@"LoginItemUpdateFailed", @"Login setting change failed");
+    alert.informativeText = error.localizedDescription ?: NSLocalizedString(@"LoginItemApproval", @"Login item needs approval");
+    [alert beginSheetModalForWindow:self.window completionHandler:nil];
   }
 }
 
-- (void)_toggleStatusItem:(id)sender
+- (void)_toggleStatusItem:(NSButton *)sender
 {
-  NSString *notificationName = @"SpectacleStatusItemEnabledNotification";
-  BOOL isStatusItemEnabled = YES;
-  __block BOOL statusItemStateChanged = YES;
-  NSUserDefaults *userDefaults = NSUserDefaults.standardUserDefaults;
-  if ([userDefaults boolForKey:@"StatusItemEnabled"] == ([[sender selectedItem] tag] == SpectacleRunModeStatusMenu)) {
-    return;
-  }
-  if ([sender selectedItem].tag != SpectacleRunModeStatusMenu) {
-    notificationName = @"SpectacleStatusItemDisabledNotification";
-    isStatusItemEnabled = NO;
-    if (![userDefaults boolForKey:@"BackgroundAlertSuppressed"]) {
-      [SpectacleUtilities displayRunningInBackgroundAlertWithCallback:^(BOOL isConfirmed, BOOL isSuppressed) {
-        if (!isConfirmed) {
-          statusItemStateChanged = NO;
-          [sender selectItemWithTag:SpectacleRunModeStatusMenu];
-        }
-        [userDefaults setBool:isSuppressed forKey:@"BackgroundAlertSuppressed"];
-      }];
+  NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+  BOOL enabled = sender.state == NSControlStateValueOn;
+  if (!enabled && ![defaults boolForKey:@"BackgroundAlertSuppressed"]) {
+    [SpectacleUtilities displayRunningInBackgroundAlertWithCallback:^(BOOL confirmed, BOOL suppressed) {
+      if (!confirmed) {
+        sender.state = NSControlStateValueOn;
+      } else {
+        [defaults setBool:suppressed forKey:@"BackgroundAlertSuppressed"];
+      }
+    }];
+    if (sender.state == NSControlStateValueOn) {
+      return;
     }
   }
-  if (statusItemStateChanged) {
-    [[NSNotificationCenter defaultCenter] postNotificationName:notificationName object:self];
-    [userDefaults setBool:isStatusItemEnabled forKey:@"StatusItemEnabled"];
-  }
+  [defaults setBool:enabled forKey:@"StatusItemEnabled"];
+  NSString *name = enabled ? @"SpectacleStatusItemEnabledNotification" : @"SpectacleStatusItemDisabledNotification";
+  [NSNotificationCenter.defaultCenter postNotificationName:name object:self];
 }
 
 #pragma mark - Window construction
 
+- (NSView *)_section:(NSString *)title symbol:(NSString *)symbol actions:(NSArray<NSString *> *)actions
+{
+  NSMutableArray *controls = [NSMutableArray new];
+  NSMutableArray *labels = [NSMutableArray new];
+  for (NSString *action in actions) {
+    SpectacleShortcutRecorder *recorder = [SpectacleShortcutRecorder new];
+    recorder.translatesAutoresizingMaskIntoConstraints = NO;
+    [recorder.widthAnchor constraintEqualToConstant:_recorderWidth].active = YES;
+    [recorder.heightAnchor constraintEqualToConstant:24].active = YES;
+    _shortcutRecorders[action] = recorder;
+    [controls addObject:recorder];
+    NSString *key = [@"PreferencesShortcutLabel" stringByAppendingString:action];
+    [labels addObject:NSLocalizedString(key, @"Shortcut label")];
+  }
+  if (!symbol) {
+    return [[SpectaclePreferencesSectionView alloc] initWithHistoryTitle:title labels:labels controls:controls];
+  }
+  return [[SpectaclePreferencesSectionView alloc] initWithTitle:title symbol:symbol labels:labels controls:controls];
+}
+
 - (NSWindow *)_makeWindow
 {
-  NSMutableDictionary<NSString *, SpectacleShortcutRecorder *> *shortcutRecorders = [NSMutableDictionary new];
-  NSMutableArray<NSStackView *> *columns = [NSMutableArray new];
-  for (NSArray<SpectaclePreferencesSection *> *sections in SpectaclePreferencesSectionColumns()) {
-    NSMutableArray<SpectaclePreferencesSectionView *> *sectionViews = [NSMutableArray new];
-    for (SpectaclePreferencesSection *section in sections) {
-      NSMutableArray<SpectacleShortcutRecorder *> *recorders = [NSMutableArray new];
-      for (NSString *shortcutName in section.shortcutNames) {
-        SpectacleShortcutRecorder *recorder = [self _makeShortcutRecorder];
-        shortcutRecorders[shortcutName] = recorder;
-        [recorders addObject:recorder];
-      }
-      [sectionViews addObject:[[SpectaclePreferencesSectionView alloc] initWithTitle:section.title
-                                                                              labels:section.labels
-                                                                            controls:recorders]];
-    }
-    NSStackView *column = [NSStackView stackViewWithViews:sectionViews];
-    column.orientation = NSUserInterfaceLayoutOrientationVertical;
-    column.spacing = kSectionSpacing;
-    for (SpectaclePreferencesSectionView *sectionView in sectionViews) {
-      [sectionView.widthAnchor constraintEqualToAnchor:column.widthAnchor].active = YES;
-    }
-    [columns addObject:column];
-  }
-  _shortcutRecorders = shortcutRecorders;
+  NSView *position = [self _section:NSLocalizedString(@"PreferencesSectionTitlePosition", @"Position")
+                             symbol:@"macwindow" actions:@[@"MoveToCenter", @"MoveToFullscreen"]];
+  NSView *resize = [self _section:NSLocalizedString(@"PreferencesSectionTitleResize", @"Resize")
+                           symbol:@"arrow.up.left.and.arrow.down.right" actions:@[@"MakeLarger", @"MakeSmaller"]];
+  NSView *halves = [self _section:NSLocalizedString(@"PreferencesSectionTitleHalves", @"Halves")
+                           symbol:@"rectangle.split.2x1"
+                          actions:@[@"MoveToLeftHalf", @"MoveToRightHalf", @"MoveToTopHalf", @"MoveToBottomHalf"]];
+  NSView *corners = [self _section:NSLocalizedString(@"PreferencesSectionTitleCorners", @"Corners")
+                            symbol:@"rectangle.split.2x2"
+                           actions:@[@"MoveToUpperLeft", @"MoveToUpperRight", @"MoveToLowerLeft", @"MoveToLowerRight"]];
+  NSView *thirds = [self _section:NSLocalizedString(@"PreferencesSectionTitleThirds", @"Thirds")
+                           symbol:@"rectangle.split.3x1" actions:@[@"MoveToNextThird", @"MoveToPreviousThird"]];
+  NSView *displays = [self _section:NSLocalizedString(@"PreferencesSectionTitleDisplays", @"Displays")
+                             symbol:@"display.2" actions:@[@"MoveToNextDisplay", @"MoveToPreviousDisplay"]];
+  NSView *history = [self _section:NSLocalizedString(@"PreferencesSectionTitleHistory", @"History")
+                            symbol:nil actions:@[@"UndoLastMove", @"RedoLastMove"]];
 
-  NSStackView *columnsView = [NSStackView stackViewWithViews:columns];
-  columnsView.orientation = NSUserInterfaceLayoutOrientationHorizontal;
-  columnsView.alignment = NSLayoutAttributeTop;
-  columnsView.distribution = NSStackViewDistributionFillEqually;
+  NSArray *rows = @[pairedSections(position, resize), pairedSections(halves, corners),
+                    pairedSections(thirds, displays), history];
+  NSStackView *columnsView = [NSStackView stackViewWithViews:rows];
+  columnsView.orientation = NSUserInterfaceLayoutOrientationVertical;
   columnsView.spacing = kSectionSpacing;
+  [columnsView.widthAnchor constraintGreaterThanOrEqualToConstant:612].active = YES;
+  for (NSView *row in rows) {
+    [row.widthAnchor constraintEqualToAnchor:columnsView.widthAnchor].active = YES;
+  }
 
   NSView *modifierLegendView = [self _makeModifierLegendView];
   NSView *footerView = [self _makeFooterView];
 
+  NSBox *separator = [NSBox new];
+  separator.boxType = NSBoxSeparator;
   NSView *containerContentView = [NSView new];
-  for (NSView *view in @[columnsView, modifierLegendView, footerView]) {
+  for (NSView *view in @[columnsView, modifierLegendView, separator, footerView]) {
     view.translatesAutoresizingMaskIntoConstraints = NO;
     [containerContentView addSubview:view];
   }
@@ -302,16 +236,19 @@ didClearExistingShortcut:(SpectacleShortcut *)shortcut
                                                      defer:YES];
   window.releasedWhenClosed = NO;
   window.titlebarAppearsTransparent = YES;
-  window.title = [@"Spectacle " stringByAppendingString:SpectacleUtilities.applicationVersion];
+  window.title = NSLocalizedString(@"PreferencesTitle", @"Preferences window title");
   window.contentView = glassContainerView;
   NSLayoutGuide *safeArea = glassContainerView.safeAreaLayoutGuide;
   [NSLayoutConstraint activateConstraints:@[
-    [columnsView.topAnchor constraintEqualToAnchor:safeArea.topAnchor constant:kFooterPadding],
+    [columnsView.topAnchor constraintEqualToAnchor:safeArea.topAnchor constant:10],
     [columnsView.leadingAnchor constraintEqualToAnchor:containerContentView.leadingAnchor constant:kWindowMargin],
     [columnsView.trailingAnchor constraintEqualToAnchor:containerContentView.trailingAnchor constant:-kWindowMargin],
-    [modifierLegendView.topAnchor constraintEqualToAnchor:columnsView.bottomAnchor constant:kWindowMargin],
+    [modifierLegendView.topAnchor constraintEqualToAnchor:columnsView.bottomAnchor constant:14],
     [modifierLegendView.centerXAnchor constraintEqualToAnchor:containerContentView.centerXAnchor],
-    [footerView.topAnchor constraintEqualToAnchor:modifierLegendView.bottomAnchor constant:kWindowMargin],
+    [separator.topAnchor constraintEqualToAnchor:modifierLegendView.bottomAnchor constant:12],
+    [separator.leadingAnchor constraintEqualToAnchor:columnsView.leadingAnchor],
+    [separator.trailingAnchor constraintEqualToAnchor:columnsView.trailingAnchor],
+    [footerView.topAnchor constraintEqualToAnchor:separator.bottomAnchor constant:16],
     [footerView.leadingAnchor constraintEqualToAnchor:containerContentView.leadingAnchor constant:kWindowMargin],
     [footerView.trailingAnchor constraintEqualToAnchor:containerContentView.trailingAnchor constant:-kWindowMargin],
     [footerView.bottomAnchor constraintEqualToAnchor:containerContentView.bottomAnchor constant:-kWindowMargin],
@@ -319,17 +256,6 @@ didClearExistingShortcut:(SpectacleShortcut *)shortcut
   [window setContentSize:glassContainerView.fittingSize];
   [window center];
   return window;
-}
-
-- (SpectacleShortcutRecorder *)_makeShortcutRecorder
-{
-  SpectacleShortcutRecorder *recorder = [SpectacleShortcutRecorder new];
-  recorder.translatesAutoresizingMaskIntoConstraints = NO;
-  [NSLayoutConstraint activateConstraints:@[
-    [recorder.widthAnchor constraintEqualToConstant:kShortcutRecorderWidth],
-    [recorder.heightAnchor constraintEqualToConstant:kShortcutRecorderHeight],
-  ]];
-  return recorder;
 }
 
 - (NSView *)_makeModifierLegendView
@@ -366,44 +292,20 @@ didClearExistingShortcut:(SpectacleShortcut *)shortcut
                                             target:self
                                             action:@selector(_toggleLoginItem:)];
 
-  NSTextField *runModeLabel = [NSTextField labelWithString:NSLocalizedString(@"PreferencesLabelRunMode", @"The preferences window label preceding the run mode pop up button, e.g. \"Run\" \"in the status menu\"")];
-  _runModePopUpButton = [NSPopUpButton new];
-  _runModePopUpButton.borderShape = NSControlBorderShapeCapsule;
-  [_runModePopUpButton addItemWithTitle:NSLocalizedString(@"PreferencesMenuItemTitleRunInStatusMenu", @"The preferences window run mode option that shows Spectacle in the status menu")];
-  _runModePopUpButton.lastItem.tag = SpectacleRunModeStatusMenu;
-  [_runModePopUpButton addItemWithTitle:NSLocalizedString(@"PreferencesMenuItemTitleRunInBackground", @"The preferences window run mode option that runs Spectacle as a background application")];
-  _runModePopUpButton.lastItem.tag = SpectacleRunModeBackground;
-  _runModePopUpButton.target = self;
-  _runModePopUpButton.action = @selector(_toggleStatusItem:);
-  _runModePopUpButton.accessibilityLabel = runModeLabel.stringValue;
-  BOOL isStatusItemEnabled = [NSUserDefaults.standardUserDefaults boolForKey:@"StatusItemEnabled"];
-  [_runModePopUpButton selectItemWithTag:isStatusItemEnabled ? SpectacleRunModeStatusMenu : SpectacleRunModeBackground];
+  _menuBarCheckbox = [NSButton checkboxWithTitle:NSLocalizedString(@"PreferencesShowInMenuBar", @"Show the menu bar icon")
+                                          target:self action:@selector(_toggleStatusItem:)];
+  _menuBarCheckbox.state = [NSUserDefaults.standardUserDefaults boolForKey:@"StatusItemEnabled"]
+    ? NSControlStateValueOn : NSControlStateValueOff;
+  NSButton *restore = [NSButton buttonWithTitle:NSLocalizedString(@"PreferencesButtonTitleRestoreDefaults", @"Restore shortcuts")
+                                        target:self action:@selector(_restoreDefaults:)];
+  restore.bezelStyle = NSBezelStyleGlass;
+  restore.borderShape = NSControlBorderShapeCapsule;
 
-  NSButton *restoreDefaultsButton = [NSButton buttonWithTitle:NSLocalizedString(@"PreferencesButtonTitleRestoreDefaults", @"The preferences window button that restores the default shortcuts")
-                                                       target:self
-                                                       action:@selector(_restoreDefaults:)];
-  restoreDefaultsButton.bezelStyle = NSBezelStyleGlass;
-  restoreDefaultsButton.borderShape = NSControlBorderShapeCapsule;
-
-  NSStackView *runModeView = [NSStackView stackViewWithViews:@[runModeLabel, _runModePopUpButton]];
-  runModeView.spacing = 6.0f;
-  runModeView.alignment = NSLayoutAttributeFirstBaseline;
-
-  NSStackView *footerStackView = [NSStackView new];
-  [footerStackView addView:_loginItemCheckbox inGravity:NSStackViewGravityLeading];
-  [footerStackView addView:runModeView inGravity:NSStackViewGravityLeading];
-  [footerStackView addView:restoreDefaultsButton inGravity:NSStackViewGravityTrailing];
-  [footerStackView setCustomSpacing:kWindowMargin afterView:_loginItemCheckbox];
-  footerStackView.alignment = NSLayoutAttributeCenterY;
-  footerStackView.spacing = kSectionSpacing;
-  // Controls sit an even distance from the capsule's edge so their own capsule
-  // shapes stay concentric with it.
-  footerStackView.edgeInsets = NSEdgeInsetsMake(kFooterPadding, kFooterPadding * 2.0f, kFooterPadding, kFooterPadding);
-
-  NSGlassEffectView *footerView = [SpectaclePreferencesFooterView new];
-  footerView.contentView = footerStackView;
-  footerView.effectIsInteractive = YES;
-  return footerView;
+  NSStackView *footer = [NSStackView stackViewWithViews:@[_loginItemCheckbox, _menuBarCheckbox, [NSView new], restore]];
+  footer.alignment = NSLayoutAttributeCenterY;
+  footer.spacing = 14;
+  [footer setCustomSpacing:28 afterView:_loginItemCheckbox];
+  return footer;
 }
 
 @end

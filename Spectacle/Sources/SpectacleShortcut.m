@@ -167,7 +167,7 @@
   return YES;
 }
 
-- (BOOL)containsModifiers:(NSUInteger)modifiers
+- (BOOL)matchesModifiers:(NSUInteger)modifiers
 {
   return _shortcutModifiers == SpectacleConvertModifiersToCarbonIfNecessary(modifiers);
 }

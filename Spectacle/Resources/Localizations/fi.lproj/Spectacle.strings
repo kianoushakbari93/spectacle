@@ -42,8 +42,8 @@
 /* Class = "NSMenuItem"; title = "Right Half"; ObjectID = "cae-26-Oab"; */
 "cae-26-Oab.title" = "Oikea puoli";
 
-/* Class = "NSMenuItem"; title = "Fullscreen"; ObjectID = "dwQ-Bl-nEL"; */
-"dwQ-Bl-nEL.title" = "Koko näyttö";
+/* Class = "NSMenuItem"; title = "Maximize"; ObjectID = "dwQ-Bl-nEL"; */
+"dwQ-Bl-nEL.title" = "Suurenna näytön kokoiseksi";
 
 /* Class = "NSMenuItem"; title = "Lower Left"; ObjectID = "eN5-A6-iho"; */
 "eN5-A6-iho.title" = "Alavasen";

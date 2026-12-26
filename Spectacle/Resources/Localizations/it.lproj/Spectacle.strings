@@ -42,8 +42,8 @@
 /* Class = "NSMenuItem"; title = "Right Half"; ObjectID = "cae-26-Oab"; */
 "cae-26-Oab.title" = "Metà destra";
 
-/* Class = "NSMenuItem"; title = "Fullscreen"; ObjectID = "dwQ-Bl-nEL"; */
-"dwQ-Bl-nEL.title" = "A tutto schermo";
+/* Class = "NSMenuItem"; title = "Maximize"; ObjectID = "dwQ-Bl-nEL"; */
+"dwQ-Bl-nEL.title" = "Massimizza";
 
 /* Class = "NSMenuItem"; title = "Lower Left"; ObjectID = "eN5-A6-iho"; */
 "eN5-A6-iho.title" = "In basso a sinistra";

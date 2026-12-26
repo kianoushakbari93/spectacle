@@ -15,7 +15,8 @@ static EventHotKeyID currentShortcutID = {
 {
   id<SpectacleShortcutStorage> _shortcutStorage;
   NSMutableDictionary<NSString *, SpectacleShortcutHolder *> *_registeredShortcutsByName;
-  BOOL _areShorcutsEnabled;
+  BOOL _areShortcutsEnabled;
+  EventHandlerRef _eventHandler;
 }
 
 - (instancetype)initWithShortcutStorage:(id<SpectacleShortcutStorage>)shortcutStorage
@@ -23,10 +24,18 @@ static EventHotKeyID currentShortcutID = {
   if (self = [super init]) {
     _shortcutStorage = shortcutStorage;
     _registeredShortcutsByName = [NSMutableDictionary new];
-    _areShorcutsEnabled = YES;
+    _areShortcutsEnabled = YES;
     [self installApplicationEventHandler];
   }
   return self;
+}
+
+- (void)dealloc
+{
+  [self unregisterShortcuts];
+  if (_eventHandler) {
+    RemoveEventHandler(_eventHandler);
+  }
 }
 
 - (void)manageShortcuts:(NSArray<SpectacleShortcut *> *)shortcuts
@@ -40,7 +49,7 @@ static EventHotKeyID currentShortcutID = {
     }
     ++currentShortcutID.id;
     shortcutHolder = [[SpectacleShortcutHolder alloc] initWithShortcutID:currentShortcutID shortcut:shortcut];
-    _registeredShortcutsByName[shortcutName] = _areShorcutsEnabled ? [self registerEventHotKey:shortcutHolder] : shortcutHolder;
+    _registeredShortcutsByName[shortcutName] = _areShortcutsEnabled ? [self registerEventHotKey:shortcutHolder] : shortcutHolder;
   }
   [self storeShortcuts];
 }
@@ -53,7 +62,7 @@ static EventHotKeyID currentShortcutID = {
     NSLog(@"Unable to update shortcut %@ as it does not exists.", shortcutName);
     return;
   }
-  if (_areShorcutsEnabled && ![self unregisterEventHotKey:shortcutHolder]) {
+  if (_areShortcutsEnabled && ![self unregisterEventHotKey:shortcutHolder]) {
     NSLog(@"Unable to unregister event hot key for shortcut: %@", shortcutName);
     return;
   }
@@ -61,7 +70,7 @@ static EventHotKeyID currentShortcutID = {
                                         shortcut.shortcutAction ?: shortcutHolder.shortcut.shortcutAction];
   SpectacleShortcutHolder *updatedShortcutHolder = [[SpectacleShortcutHolder alloc] initWithShortcutID:shortcutHolder.shortcutID
                                                                                                shortcut:updatedShortcut];
-  _registeredShortcutsByName[shortcutName] = _areShorcutsEnabled ? [self registerEventHotKey:updatedShortcutHolder] : updatedShortcutHolder;
+  _registeredShortcutsByName[shortcutName] = _areShortcutsEnabled ? [self registerEventHotKey:updatedShortcutHolder] : updatedShortcutHolder;
   [self storeShortcuts];
 }
 
@@ -81,11 +90,11 @@ static EventHotKeyID currentShortcutID = {
     return;
   }
   BOOL eventHotKeyUnregistered = NO;
-  if (_areShorcutsEnabled) {
+  if (_areShortcutsEnabled) {
     eventHotKeyUnregistered = [self unregisterEventHotKey:shortcutHolder];
   }
   _registeredShortcutsByName[shortcutName] = [shortcutHolder copyWithClearedShortcut];
-  if (_areShorcutsEnabled && !eventHotKeyUnregistered) {
+  if (_areShortcutsEnabled && !eventHotKeyUnregistered) {
     _registeredShortcutsByName[shortcutName] = shortcutHolder;
   }
   [self storeShortcuts];
@@ -110,10 +119,11 @@ static EventHotKeyID currentShortcutID = {
   return shortcut;
 }
 
-- (BOOL)doesShortcutExist:(SpectacleShortcut *)shortcut
+- (BOOL)hasConflictWithShortcut:(SpectacleShortcut *)shortcut
 {
   for (SpectacleShortcutHolder *shortcutHolder in _registeredShortcutsByName.allValues) {
-    if ([shortcutHolder.shortcut isEqualToShortcut:shortcut]) {
+    if (![shortcutHolder.shortcut.shortcutName isEqualToString:shortcut.shortcutName]
+        && [shortcutHolder.shortcut isEqualToShortcut:shortcut]) {
       return YES;
     }
   }
@@ -122,24 +132,24 @@ static EventHotKeyID currentShortcutID = {
 
 - (void)registerShortcuts
 {
-  if (_areShorcutsEnabled) {
+  if (_areShortcutsEnabled) {
     return;
   }
   for (SpectacleShortcutHolder *shortcutHolder in _registeredShortcutsByName.allValues) {
     _registeredShortcutsByName[shortcutHolder.shortcut.shortcutName] = [self registerEventHotKey:shortcutHolder];
   }
-  _areShorcutsEnabled = YES;
+  _areShortcutsEnabled = YES;
 }
 
 - (void)unregisterShortcuts
 {
-  if (!_areShorcutsEnabled) {
+  if (!_areShortcutsEnabled) {
     return;
   }
   for (SpectacleShortcutHolder *shortcutHolder in _registeredShortcutsByName.allValues) {
     [self unregisterEventHotKey:shortcutHolder];
   }
-  _areShorcutsEnabled = NO;
+  _areShortcutsEnabled = NO;
 }
 
 - (void)installApplicationEventHandler
@@ -147,7 +157,7 @@ static EventHotKeyID currentShortcutID = {
   EventTypeSpec typeSpec;
   typeSpec.eventClass = kEventClassKeyboard;
   typeSpec.eventKind = kEventHotKeyPressed;
-  InstallApplicationEventHandler(&hotKeyEventHandler, 1, &typeSpec, (__bridge void*)self, NULL);
+  InstallApplicationEventHandler(&hotKeyEventHandler, 1, &typeSpec, (__bridge void*)self, &_eventHandler);
 }
 
 - (void)storeShortcuts

@@ -6,7 +6,7 @@
 
 - (BOOL)isShortcutValid:(SpectacleShortcut *)shortcut shortcutManager:(SpectacleShortcutManager *)shortcutManager
 {
-  return ![shortcutManager doesShortcutExist:shortcut];
+  return ![shortcutManager hasConflictWithShortcut:shortcut];
 }
 
 @end

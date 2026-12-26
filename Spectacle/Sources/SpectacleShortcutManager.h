@@ -22,7 +22,7 @@ SPECTACLE_INIT_AND_NEW_UNAVAILABLE
 - (NSArray<SpectacleShortcut *> *)shortcuts;
 - (SpectacleShortcut *)shortcutForShortcutName:(NSString *)shortcutName;
 
-- (BOOL)doesShortcutExist:(SpectacleShortcut *)shortcut;
+- (BOOL)hasConflictWithShortcut:(SpectacleShortcut *)shortcut;
 
 - (void)registerShortcuts;
 - (void)unregisterShortcuts;

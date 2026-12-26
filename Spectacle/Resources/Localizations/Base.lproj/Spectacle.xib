@@ -80,7 +80,7 @@
                         <action selector="moveFrontmostWindowToCenter:" target="tMJ-JP-XRD" id="8bQ-2O-zty"/>
                     </connections>
                 </menuItem>
-                <menuItem title="Fullscreen" id="dwQ-Bl-nEL">
+                <menuItem title="Maximize" id="dwQ-Bl-nEL">
                     <modifierMask key="keyEquivalentModifierMask"/>
                     <connections>
                         <action selector="moveFrontmostWindowToFullscreen:" target="tMJ-JP-XRD" id="P6T-cu-7lj"/>

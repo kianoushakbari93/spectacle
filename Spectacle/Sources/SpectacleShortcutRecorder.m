@@ -8,7 +8,9 @@
 #import "SpectacleShortcutValidation.h"
 
 static const NSTrackingAreaOptions kTrackingAreaOptions = (NSTrackingMouseEnteredAndExited
-                                                           | NSTrackingActiveWhenFirstResponder
+                                                           | NSTrackingActiveInKeyWindow
+                                                           | NSTrackingMouseMoved
+                                                           | NSTrackingInVisibleRect
                                                            | NSTrackingEnabledDuringMouseDrag);
 
 static const NSEventModifierFlags kCocoaModifierFlagsMask = (NSEventModifierFlagControl
@@ -24,15 +26,31 @@ static const CGFloat kBadgeInset = 4.0f;
   BOOL _isRecording;
   BOOL _isMouseDown;
   BOOL _isMouseAboveBadge;
-  NSTrackingArea *_badgeButtonTrackingArea;
+  BOOL _hovered;
+  BOOL _focused;
   NSTextField *_labelField;
   NSImageView *_badgeImageView;
   void *_shortcutMode;
 }
 
++ (CGFloat)preferredWidth
+{
+  CGFloat width = 128;
+  for (NSString *key in @[@"ShortcutRecorderLabelClickToRecord", @"ShortcutRecorderLabelEnterShortcut",
+                          @"ShortcutRecorderLabelStopRecording", @"ShortcutRecorderLabelUseExisting"]) {
+    NSTextField *field = [NSTextField labelWithString:NSLocalizedString(key, @"Recorder prompt")];
+    field.font = [NSFont systemFontOfSize:NSFont.systemFontSize];
+    width = MAX(width, ceil(field.intrinsicContentSize.width) + 2 * (kBadgeSize + 2 * kBadgeInset));
+  }
+  return width;
+}
+
 - (instancetype)initWithFrame:(NSRect)frame
 {
   if (self = [super initWithFrame:frame]) {
+    self.focusRingType = NSFocusRingTypeExterior;
+    self.toolTip = NSLocalizedString(@"ShortcutRecorderHelp", @"How to edit a shortcut with the keyboard");
+    self.accessibilityHelp = self.toolTip;
     self.wantsLayer = YES;
     self.layer.cornerCurve = kCACornerCurveContinuous;
     _labelField = [NSTextField labelWithString:@""];
@@ -64,6 +82,7 @@ static const CGFloat kBadgeInset = 4.0f;
       [_badgeImageView.widthAnchor constraintEqualToConstant:kBadgeSize],
       [_badgeImageView.heightAnchor constraintEqualToConstant:kBadgeSize],
     ]];
+    [self addTrackingArea:[[NSTrackingArea alloc] initWithRect:NSZeroRect options:kTrackingAreaOptions owner:self userInfo:nil]];
     [self _updateAppearance];
   }
   return self;
@@ -103,7 +122,6 @@ static const CGFloat kBadgeInset = 4.0f;
 - (void)setShortcut:(SpectacleShortcut *)shortcut
 {
   _shortcut = shortcut;
-  [self updateTrackingAreas];
   [self _updateAppearance];
 }
 
@@ -119,9 +137,29 @@ static const CGFloat kBadgeInset = 4.0f;
   return YES;
 }
 
+- (NSRect)focusRingMaskBounds
+{
+  return self.bounds;
+}
+
+- (void)drawFocusRingMask
+{
+  CGFloat radius = NSHeight(self.bounds) / 2;
+  [[NSBezierPath bezierPathWithRoundedRect:self.bounds xRadius:radius yRadius:radius] fill];
+}
+
+- (BOOL)becomeFirstResponder
+{
+  _focused = YES;
+  [self _updateAppearance];
+  return YES;
+}
+
 - (BOOL)resignFirstResponder
 {
+  _focused = NO;
   [self _stopRecording];
+  [self _updateAppearance];
   return YES;
 }
 
@@ -132,6 +170,7 @@ static const CGFloat kBadgeInset = 4.0f;
 
 - (void)mouseDown:(NSEvent *)event
 {
+  [self.window makeFirstResponder:self];
   _isMouseDown = YES;
   [self _updateAppearance];
 }
@@ -140,7 +179,7 @@ static const CGFloat kBadgeInset = 4.0f;
 {
   NSPoint locationInView = [self convertPoint:event.locationInWindow fromView:nil];
   _isMouseDown = NO;
-  if (_badgeButtonTrackingArea && [self mouse:locationInView inRect:badgeRectInBounds(self.bounds)]) {
+  if ((_shortcut || _isRecording) && [self mouse:locationInView inRect:badgeRectInBounds(self.bounds)]) {
     if (_isRecording) {
       [self _stopRecording];
     } else {
@@ -155,13 +194,25 @@ static const CGFloat kBadgeInset = 4.0f;
 
 - (void)mouseEntered:(NSEvent *)event
 {
-  _isMouseAboveBadge = event.trackingArea == _badgeButtonTrackingArea;
+  [self mouseMoved:event];
+}
+
+- (void)mouseMoved:(NSEvent *)event
+{
+  NSPoint point = [self convertPoint:event.locationInWindow fromView:nil];
+  BOOL aboveBadge = [self mouse:point inRect:badgeRectInBounds(self.bounds)];
+  if (_hovered && _isMouseAboveBadge == aboveBadge) {
+    return;
+  }
+  _hovered = YES;
+  _isMouseAboveBadge = aboveBadge;
   [self _updateAppearance];
 }
 
 - (void)mouseExited:(NSEvent *)event
 {
-  _isMouseAboveBadge = event.trackingArea != _badgeButtonTrackingArea;
+  _hovered = NO;
+  _isMouseAboveBadge = NO;
   [self _updateAppearance];
 }
 
@@ -178,7 +229,15 @@ static const CGFloat kBadgeInset = 4.0f;
     return NO;
   }
   NSEventModifierFlags modifierFlags = event.modifierFlags & kCocoaModifierFlagsMask;
-  if (event.keyCode == kVK_Escape && modifierFlags == 0) {
+  if (modifierFlags == 0 && (event.keyCode == kVK_Delete || event.keyCode == kVK_ForwardDelete) && _shortcut) {
+    [self _clearShortcut];
+    return YES;
+  }
+  if (!_isRecording && modifierFlags == 0 && (event.keyCode == kVK_Space || event.keyCode == kVK_Return)) {
+    [self _startRecording];
+    return YES;
+  }
+  if (_isRecording && event.keyCode == kVK_Escape && modifierFlags == 0) {
     [self _stopRecording];
     return YES;
   }
@@ -213,20 +272,27 @@ static const CGFloat kBadgeInset = 4.0f;
   [self _updateAppearance];
 }
 
-- (void)updateTrackingAreas
+- (void)viewWillMoveToWindow:(NSWindow *)window
 {
-  [super updateTrackingAreas];
-  if (_badgeButtonTrackingArea) {
-    [self removeTrackingArea:_badgeButtonTrackingArea];
-    _badgeButtonTrackingArea = nil;
+  if (self.window) {
+    [self _windowDidDeactivate:nil];
+    [NSNotificationCenter.defaultCenter removeObserver:self name:nil object:self.window];
   }
-  if (_isRecording || _shortcut) {
-    _badgeButtonTrackingArea = [[NSTrackingArea alloc] initWithRect:badgeRectInBounds(self.bounds)
-                                                            options:kTrackingAreaOptions
-                                                              owner:self
-                                                           userInfo:nil];
-    [self addTrackingArea:_badgeButtonTrackingArea];
+  [super viewWillMoveToWindow:window];
+  if (window) {
+    for (NSNotificationName name in @[NSWindowDidResignKeyNotification, NSWindowWillCloseNotification]) {
+      [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(_windowDidDeactivate:) name:name object:window];
+    }
   }
+}
+
+- (void)_windowDidDeactivate:(NSNotification *)notification
+{
+  _hovered = NO;
+  _isMouseAboveBadge = NO;
+  _isMouseDown = NO;
+  [self _stopRecording];
+  [self _updateAppearance];
 }
 
 #pragma mark - Accessibility
@@ -246,6 +312,22 @@ static const CGFloat kBadgeInset = 4.0f;
   return _labelField.stringValue;
 }
 
+- (NSArray<NSAccessibilityCustomAction *> *)accessibilityCustomActions
+{
+  if (!_shortcut) {
+    return @[];
+  }
+  __weak typeof(self) weakSelf = self;
+  NSString *name = NSLocalizedString(@"ShortcutRecorderClear", @"Accessibility action to clear this binding");
+  return @[[[NSAccessibilityCustomAction alloc] initWithName:name handler:^BOOL{
+    if (!weakSelf.shortcut) {
+      return NO;
+    }
+    [weakSelf _clearShortcut];
+    return YES;
+  }]];
+}
+
 - (BOOL)accessibilityPerformPress
 {
   [self.window makeFirstResponder:self];
@@ -262,7 +344,6 @@ static const CGFloat kBadgeInset = 4.0f;
   }
   _isRecording = YES;
   _shortcutMode = PushSymbolicHotKeyMode(kHIHotKeyModeAllDisabled);
-  [self updateTrackingAreas];
   [self _updateAppearance];
 }
 
@@ -271,19 +352,22 @@ static const CGFloat kBadgeInset = 4.0f;
   if (!_isRecording) {
     return;
   }
-  PopSymbolicHotKeyMode(_shortcutMode);
+  if (_shortcutMode) {
+    PopSymbolicHotKeyMode(_shortcutMode);
+    _shortcutMode = NULL;
+  }
   _isRecording = NO;
   _isMouseAboveBadge = NO;
-  [self updateTrackingAreas];
   [self _updateAppearance];
 }
 
 - (void)_clearShortcut
 {
-  [_delegate shortcutRecorder:self didClearExistingShortcut:_shortcut];
+  [self _stopRecording];
+  SpectacleShortcut *previous = _shortcut;
   _shortcut = nil;
+  [_delegate shortcutRecorder:self didClearExistingShortcut:previous];
   _isMouseAboveBadge = NO;
-  [self updateTrackingAreas];
   [self _updateAppearance];
 }
 
@@ -294,7 +378,7 @@ static const CGFloat kBadgeInset = 4.0f;
   self.needsDisplay = YES;
   _labelField.stringValue = [self _label];
   _labelField.textColor = _isRecording ? NSColor.alternateSelectedControlTextColor : NSColor.labelColor;
-  _badgeImageView.image = [self _badgeImage];
+  _badgeImageView.image = (_isRecording || _hovered || _focused) ? [self _badgeImage] : nil;
   if (_isRecording) {
     _badgeImageView.contentTintColor = [NSColor.alternateSelectedControlTextColor colorWithAlphaComponent:0.8f];
   } else if (_isMouseAboveBadge && _isMouseDown) {
@@ -306,34 +390,27 @@ static const CGFloat kBadgeInset = 4.0f;
 
 - (NSImage *)_badgeImage
 {
-  NSString *symbolName = nil;
-  NSString *description = nil;
-  if ((_isRecording && !_shortcut) || (!_isRecording && _shortcut)) {
-    symbolName = @"xmark.circle.fill";
-    description = NSLocalizedString(@"ShortcutRecorderLabelStopRecording", @"The shortcut recorder label displayed when the shorcut recorder is recording a shortcut and the shortcut recorder does not have a previously recorded shortcut");
-  } else if (_isRecording) {
-    symbolName = @"arrow.uturn.backward.circle.fill";
-    description = NSLocalizedString(@"ShortcutRecorderLabelUseExisting", "The shortcut recorder label displayed when the shorcut recorder is recording a shortcut and the shortcut recorder does have a previously recorded shortcut");
+  if (!_isRecording && !_shortcut) {
+    return nil;
   }
-  return symbolName ? [NSImage imageWithSystemSymbolName:symbolName accessibilityDescription:description] : nil;
+  NSString *symbol = (_isRecording && _shortcut) ? @"arrow.uturn.backward.circle.fill" : @"xmark.circle.fill";
+  return [NSImage imageWithSystemSymbolName:symbol accessibilityDescription:nil];
 }
 
 - (NSString *)_label
 {
-  NSEventModifierFlags modifierFlags = [NSEvent modifierFlags] & kCocoaModifierFlagsMask;
-  if (_isRecording && modifierFlags) {
-    return SpectacleTranslateModifiers(modifierFlags);
+  if (!_isRecording) {
+    return _shortcut.displayString ?: NSLocalizedString(@"ShortcutRecorderLabelClickToRecord", @"Unassigned shortcut");
   }
-  if (_isRecording && !_isMouseAboveBadge) {
-    return NSLocalizedString(@"ShortcutRecorderLabelEnterShortcut", @"The shortcut recorder label displayed when the shorcut recorder is recording a shortcut");
-  } else if (_isRecording && _isMouseAboveBadge && !_shortcut) {
-    return NSLocalizedString(@"ShortcutRecorderLabelStopRecording", @"The shortcut recorder label displayed when the shorcut recorder is recording a shortcut and the shortcut recorder does not have a previously recorded shortcut");
-  } else if (_isRecording && _isMouseAboveBadge) {
-    return NSLocalizedString(@"ShortcutRecorderLabelUseExisting", "The shortcut recorder label displayed when the shorcut recorder is recording a shortcut and the shortcut recorder does have a previously recorded shortcut");
-  } else if (_shortcut) {
-    return _shortcut.displayString;
+  NSEventModifierFlags flags = NSEvent.modifierFlags & kCocoaModifierFlagsMask;
+  if (flags) {
+    return SpectacleTranslateModifiers(flags);
   }
-  return NSLocalizedString(@"ShortcutRecorderLabelClickToRecord", @"The shortcut recorder label displayed when the shorcut recorder is cleared and ready to record a new shortcut");
+  if (_isMouseAboveBadge) {
+    return _shortcut ? NSLocalizedString(@"ShortcutRecorderLabelUseExisting", @"Keep the existing shortcut")
+                     : NSLocalizedString(@"ShortcutRecorderLabelStopRecording", @"Cancel recording");
+  }
+  return NSLocalizedString(@"ShortcutRecorderLabelEnterShortcut", @"Waiting for a shortcut");
 }
 
 static NSRect badgeRectInBounds(NSRect bounds)

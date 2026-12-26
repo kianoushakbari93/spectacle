@@ -1,22 +1,35 @@
 # Spectacle
 
-Easily organize windows without using a mouse.
+Spectacle is a macOS menu bar app for moving and resizing windows with keyboard shortcuts.
+Version 3.1 is released by Kianoush Akbari.
 
-Spectacle is a macOS window-management app driven entirely by keyboard
-shortcuts. This version has been modified to build and run natively on Apple
-Silicon (arm64), and its preferences window is built with macOS's Liquid Glass
-design.
+## Install
 
-## System requirements
+The [latest release](https://github.com/kianoushakbari93/spectacle/releases/latest)
+requires an Apple Silicon Mac running macOS 27 or later. Quit Spectacle, unzip
+the download and replace Spectacle.app in Applications. The release is ad hoc
+signed and has not been notarized by Apple.
 
-Spectacle runs on macOS 27 or later, natively on Apple Silicon (arm64) as well
-as Intel Macs.
+Allow Spectacle in **System Settings → Privacy & Security → Accessibility**.
+After replacing an earlier build, you may need to remove the old entry and
+authorize the new copy. Preferences remains accessible without this permission.
+
+## Preferences
+
+Open Preferences from the menu bar or reopen Spectacle in Finder. All 18
+shortcuts are visible together. Click a shortcut or focus it and press Return
+to record a new binding. Escape cancels. Delete or the clear button removes a
+binding. Restore Shortcuts resets the bindings and preserves the launch and
+menu bar settings.
+
+Custom shortcuts are stored in
+`~/Library/Application Support/Spectacle/Shortcuts.json`.
 
 ## Keyboard Shortcuts
 
 Spectacle makes use of several [keyboard shortcuts][3] that trigger specific _window actions_. A window action is nothing more than a command that tells Spectacle how to change the size and/or position of a particular window.
 
-A keyboard shortcut consists of one or more modifier keys paired with a character key. The common modifier keys Spectacle takes advantage of are:
+Use a modifier with a key, or press F1 through F20 on their own. The common modifier keys Spectacle takes advantage of are:
 
 | Symbol    | Key         |
 |:---------:|:-----------:|
@@ -25,7 +38,7 @@ A keyboard shortcut consists of one or more modifier keys paired with a characte
 |  &#8997;  | Option Key  |
 |  &#8679;  | Shift Key   |
 
-The default keyboard shortcuts can be changed at any time. Use new key combinations to trigger window actions, or clear particular keyboard shortcuts to disable window actions entirely.
+The default keyboard shortcuts can be changed at any time. Use new key combinations to trigger window actions, or clear a shortcut to keep that action available only in the menu.
 
 ### Basic window actions
 
@@ -43,7 +56,7 @@ Windows can be moved to a number of predefined regions of the screen:
 - _Move to the upper right_ &#8212; &#8963;&#8984;&#8594;
 - _Move to the lower right_ &#8212; &#8963;&#8679;&#8984;&#8594;
 
-Windows may also be resized between thirds using any of the shortcuts above. For example, to have a window resized between 1/3 and 2/3 of the left region of the screen simply activate the *left half* &#8997;&#8984;&#8592; keyboard shortcut more than once. Each time the shortcut is activated Spectacle will move the window between 1/3, 2/3, and back to 1/2 of the left side of the screen. This feature also applies to the upper left, lower left, upper right, and lower right shortcuts.
+Windows may also be resized between thirds using any of the shortcuts above. For example, to have a window resized between 1/3 and 2/3 of the left region of the screen simply activate the *left half* &#8997;&#8984;&#8592; keyboard shortcut more than once. Each time the shortcut is activated Spectacle will move the window between 2/3, 1/3, and back to 1/2 of the left side of the screen. This feature also applies to the upper left, lower left, upper right, and lower right shortcuts.
 
 Spectacle can also move windows between horizontal and vertical thirds of the screen. The &#8963;&#8997;&#8594; keyboard shortcut will move a window to the next third of the screen, starting with the horizontal third region on the left of the screen. &#8963;&#8997;&#8592; will move a window to the previous third of the screen.
 
@@ -55,7 +68,7 @@ The &#8963;&#8997;&#8984;&#8594; keyboard shortcut will move a window to the nex
 
 ### Window action history
 
-Spectacle remembers where every window was prior to executing a window action. To undo a window action use the &#8997;&#8984;Z keyboard shortcut. Use the &#8997;&#8679;&#8984;Z shortcut to redo the window action once again.
+Spectacle keeps a history of window positions for each application. To undo a window action use the &#8997;&#8984;Z keyboard shortcut. Use the &#8997;&#8679;&#8984;Z shortcut to redo the window action once again.
 
 ## Common Issues
 
@@ -79,73 +92,28 @@ To work around the limitations imposed on Terminal windows Spectacle will first 
 
 Most applications built with the Cocoa frameworks can be readily manipulated via the _macOS Accessibility Protocol_; allowing Spectacle to interact with nearly every window it encounters. Unfortunately this is not always the case. Spectacle will be unable to manipulate the windows of applications that build their user interfaces in unexpected ways.
 
-## Building and running
+## Building and testing
 
-Spectacle builds natively for Apple Silicon (arm64) as well as Intel (the
-resulting binary is a universal `arm64` + `x86_64` Mach-O). The app has **no
-external runtime dependencies** and no auto-update mechanism. The only build
-requirement is **full Xcode** - the Command Line Tools alone are not sufficient,
-since `xcodebuild` is required.
+Use full Xcode 27 or later on macOS 27. The app uses system frameworks and
+the test suite uses XCTest. No external libraries or package manager are required.
 
-### 1. Build
+Open Spectacle.xcodeproj in Xcode, select the Spectacle scheme and use ⌘R
+to run or ⌘U to test. Quit the installed copy before running a second copy
+so the builds do not compete for global shortcuts.
 
-Open the project and run with &#8984;R:
+To test and build from Terminal, run
 
-    $ open Spectacle.xcodeproj
+```sh
+xcodebuild -scheme Spectacle -destination 'platform=macOS,arch=arm64' test
+xcodebuild -scheme Spectacle -configuration Release -derivedDataPath build/DerivedData build
+```
 
-…or build from the command line:
+The app is written to `build/DerivedData/Build/Products/Release/Spectacle.app`.
+The build number is the Git commit count, so use a full checkout for releases.
 
-    $ xcodebuild -project Spectacle.xcodeproj -scheme Spectacle -configuration Debug build
+## License
 
-> Note: the legacy test-only dependencies (Specta/Expecta/OCHamcrest/OCMockito)
-> no longer compile on current toolchains. They are not linked by the app, so
-> the `SpectacleSpecs` test target is not built by default.
+The [MIT license](LICENSE.md) and copyright notices are included in the application bundle.
 
-### 2. Find the built app
-
-A command-line `xcodebuild` build writes the app into Xcode's DerivedData, not
-into the project folder. Locate it with:
-
-    $ find ~/Library/Developer/Xcode/DerivedData/Spectacle-*/Build/Products/Debug -maxdepth 1 -name Spectacle.app
-
-(`Debug` becomes `Release` for a `-configuration Release` build. The
-`Spectacle-xxxxxxxx` folder name is generated by Xcode, so don't hardcode it.)
-
-If you build inside Xcode instead, right-click the `Spectacle.app` product in the
-Project navigator and choose *Show in Finder*.
-
-### 3. Install and run
-
-Copy the app into `/Applications` (quit any running copy first):
-
-    $ APP=$(find ~/Library/Developer/Xcode/DerivedData/Spectacle-*/Build/Products/Debug -maxdepth 1 -name Spectacle.app | head -1)
-    $ pkill -x Spectacle; cp -R "$APP" /Applications/Spectacle.app
-    $ open -a Spectacle
-
-Spectacle is a menu-bar app (`LSUIElement`), so it appears in the status bar
-rather than the Dock; its window-management features and preferences are reached
-from that status-bar menu.
-
-**Grant Accessibility access.** Spectacle moves windows through the macOS
-Accessibility API, so it does nothing until you allow it in **System Settings →
-Privacy & Security → Accessibility** (the app prompts you on first launch). The
-app is ad-hoc signed, so its signature changes on every rebuild; after
-reinstalling a new build, remove any stale **Spectacle** entry from that list and
-re-enable the freshly installed one.
-
-### 4. Verify a native arm64 build
-
-Confirm the produced binary contains an `arm64` slice:
-
-    $ lipo -archs "$(find ~/Library/Developer/Xcode/DerivedData -name Spectacle -path '*/Build/Products/*/Spectacle.app/Contents/MacOS/Spectacle' | head -1)"
-
-The output should include `arm64`.
-
-# License
-
-Copyright (c) 2017 Eric Czarny / 2026 Kianoush Akbari.
-
-Spectacle should be accompanied by a LICENSE file containing the license relevant to this distribution.
-
-[3]: http://support.apple.com/kb/ht1343
-[4]: https://developer.apple.com/library/mac/documentation/Accessibility/Conceptual/AccessibilityMacOSX/OSXAXmodel.html
+[3]: https://support.apple.com/en-us/102650
+[4]: https://developer.apple.com/documentation/applicationservices/axuielement

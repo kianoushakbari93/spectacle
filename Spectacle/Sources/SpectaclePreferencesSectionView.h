@@ -5,11 +5,13 @@
 @interface SpectaclePreferencesSectionView : NSGlassEffectView
 
 - (instancetype)initWithTitle:(NSString *)title
+                       symbol:(NSString *)symbol
                        labels:(NSArray<NSString *> *)labels
-                     controls:(NSArray<NSView *> *)controls NS_DESIGNATED_INITIALIZER;
+                     controls:(NSArray<NSView *> *)controls;
 
-- (instancetype)initWithFrame:(NSRect)frame NS_UNAVAILABLE;
-- (instancetype)initWithCoder:(NSCoder *)coder NS_UNAVAILABLE;
+- (instancetype)initWithHistoryTitle:(NSString *)title
+                              labels:(NSArray<NSString *> *)labels
+                            controls:(NSArray<NSView *> *)controls;
 
 SPECTACLE_INIT_AND_NEW_UNAVAILABLE
 
